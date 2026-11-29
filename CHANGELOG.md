@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.1 - 2026-11-29
+
+### Features
+
+- Require vpndetection 5.1.0: a capped answer raises CapReachedException ([`0018119`](https://github.com/vpndetection-io/sdk-php-symfony/commit/001811923c477715a0a1a9bb09f7fe26d75c3e2d))
+
 ## 3.0.0 - 2026-11-29
 
 ### Breaking changes
