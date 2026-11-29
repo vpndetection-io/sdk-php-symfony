@@ -252,7 +252,7 @@ final class ListenerTest extends TestCase
     }
 
     /**
-     * Unlimited leaves out the AS's `type` and `isBot`: a condition on either is warned about by its
+     * The free plan leaves out the AS's `type` and `isBot`: a condition on either is warned about by its
      * path and never blocks, while the same condition on an answer that serves it blocks.
      */
     public function testAMemberAKeylessAnswerLeavesOutIsReportedAndNeverBlocks(): void
@@ -261,7 +261,7 @@ final class ListenerTest extends TestCase
             'asn' => 9009, 'name' => 'M247 Europe SRL', 'domain' => 'm247global.com',
             'prefix' => '146.70.116.0/24', 'country' => 'US', 'rpki_status' => 'valid',
         ];
-        $unlimited = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'asn' => $asn];
+        $free = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'asn' => $asn];
         $paid = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_bot' => true, 'asn' => [...$asn, 'type' => 'hosting']];
         $cases = [
             'asn.type' => [['asn' => ['type' => ['hosting', 'business']]], 'blockCondition names asn.type,'],
@@ -269,7 +269,7 @@ final class ListenerTest extends TestCase
             'isBot' => [['isBot' => true], 'blockCondition names isBot,'],
         ];
         foreach ($cases as $name => [$condition, $message]) {
-            foreach ([[$unlimited, null, 1], [$paid, 403, 0]] as [$body, $status, $warned]) {
+            foreach ([[$free, null, 1], [$paid, 403, 0]] as [$body, $status, $warned]) {
                 $warnings = [];
                 $listener = self::listener(new MwOptions(
                     client: self::client(self::serving($body)),
@@ -279,12 +279,40 @@ final class ListenerTest extends TestCase
                         $warnings[] = $m;
                     },
                 ));
-                $why = $name . (isset($body['is_bot']) ? ' on an answer that serves it' : ' on Unlimited');
+                $why = $name . (isset($body['is_bot']) ? ' on an answer that serves it' : ' on the free plan');
                 self::assertSame($status, self::dispatch($listener, self::request())?->getStatusCode(), $why);
                 self::assertCount($warned, $warnings, $why);
                 if ($warned > 0) {
                     self::assertStringContainsString($message, $warnings[0], $why);
                 }
+            }
+        }
+    }
+
+    /**
+     * A free key's answer past its organization's full answers for the day leaves out `is_vpn`: a
+     * condition on `isVpn` is warned about and never blocks, while the same condition on an answer
+     * that serves it blocks.
+     */
+    public function testAnIsVpnTheAnswerLeavesOutIsReportedAndNeverBlocks(): void
+    {
+        $basics = ['ip' => self::PUBLIC_IP, 'is_relay' => false, 'is_tor' => false, 'trial_expired' => true];
+        $served = ['ip' => self::PUBLIC_IP, 'is_vpn' => true, 'trial_expired' => false];
+        foreach ([[$basics, null, 1], [$served, 403, 0]] as [$body, $status, $warned]) {
+            $warnings = [];
+            $listener = self::listener(new MwOptions(
+                client: self::client(self::serving($body)),
+                ipSelector: fn (Request $r) => self::PUBLIC_IP,
+                blockCondition: ['isVpn' => true],
+                onWarn: function (string $m) use (&$warnings): void {
+                    $warnings[] = $m;
+                },
+            ));
+            $why = isset($body['is_vpn']) ? 'on an answer that serves it' : 'past the day\'s full answers';
+            self::assertSame($status, self::dispatch($listener, self::request())?->getStatusCode(), $why);
+            self::assertCount($warned, $warnings, $why);
+            if ($warned > 0) {
+                self::assertStringContainsString('blockCondition names isVpn,', $warnings[0], $why);
             }
         }
     }

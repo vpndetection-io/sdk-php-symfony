@@ -15,7 +15,7 @@ composer require vpndetection/symfony
 
 Requires PHP 8.2 or newer and Symfony 6.4, 7 or 8.
 
-No API key needed to start. Without one, a lookup is on Unlimited, the free plan, which answers VPN, Tor and relay detection with no daily or monthly cap. A paid plan's key adds the hosting, CDN and proxy flags and the provider behind each flag: create one in the [console](https://app.vpndetection.io). A free account tries every field.
+Lookups need no API key to try: the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, among them the hosting, CDN and proxy flags and the provider behind each flag: create a key in the [console](https://app.vpndetection.io).
 
 Register the bundle and configure it:
 
@@ -126,13 +126,13 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-Unlimited, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no"; the AS's type, a plain string, reads `''`.
+The free plan, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A free key past its organization's full answers for the day also gets the basics without `isVpn`, and `trialExpired` is true: `isVpn` reads `false` there, which means "not in this answer", never "not a VPN". A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no"; the AS's type, a plain string, reads `''`.
 
 ```php
 $lookup->result->isHosting ?? false   // when you only want the flag
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, `isBot` and `asn.type` without a key included, so the middleware warns, once each time the application boots, instead of failing silently. Set `on_missing_field` to `throw` to make it an error.
+A `block_condition` naming a member your plan does not serve can never match, `isBot`, `asn.type` and `isVpn` past a free key's full answers for the day included, so the middleware warns, once each time the application boots, instead of failing silently. Set `on_missing_field` to `throw` to make it an error.
 
 ## Other Libraries
 
