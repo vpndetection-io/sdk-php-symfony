@@ -83,6 +83,7 @@ final class VPNDetectionBundle extends AbstractBundle
             null,
             self::store($config['cache_pool'] ?? null),
             (bool) ($config['allow_bots'] ?? false),
+            self::logger(),
         ]);
 
         $header = $config['client_ip_header'] ?? null;
@@ -104,6 +105,15 @@ final class VPNDetectionBundle extends AbstractBundle
         $listener->setPublic(true);
 
         $builder->setDefinition('vpndetection.listener', $listener);
+    }
+
+    /** The app's `logger` service, where it has one, takes the error-level messages. */
+    private static function logger(): Definition
+    {
+        $logger = new Definition('Closure');
+        $logger->setFactory([Loggers::class, 'error']);
+        $logger->setArguments([new Reference('logger', ContainerInterface::IGNORE_ON_INVALID_REFERENCE)]);
+        return $logger;
     }
 
     private static function store(string|bool|null $pool): ?Definition

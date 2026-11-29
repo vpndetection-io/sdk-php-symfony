@@ -104,6 +104,8 @@ If the address resolves to a private one, the middleware says so once each time 
 
 The request is let through, and the reason is on the answer's `error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Set `fail_closed` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+A capped lookup is a failed lookup. Once your organization's lookups with every field are used, the SDK raises `quota_exceeded` instead of handing the basics back as if they were the full answer, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the middleware logs at error level, naming `quota_exceeded`, at most once a minute, to the `logger` service where the app has one and to PHP's error log otherwise. The basics are on the answer's `error->result`.
+
 ## Cost and latency
 
 Answers are cached for an hour in your app's `cache.app` pool, keyed by a hash of your API key and the visitor's address, so a returning visitor costs nothing even under PHP-FPM, where the application is built afresh for every request. Private addresses never leave the process. A lookup is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
@@ -126,13 +128,13 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A free key past its organization's full answers for the day also gets the basics without `isVpn`, and `trialExpired` is true: `isVpn` reads `false` there, which means "not in this answer", never "not a VPN". A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no"; the AS's type, a plain string, reads `''`.
+The free plan, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` and the AS's type where an answer leaves them out, as a capped answer does: that lookup fails as `quota_exceeded` and reaches you as the error's `result`, never as the answer.
 
 ```php
 $lookup->result->isHosting ?? false   // when you only want the flag
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, `isBot`, `asn.type` and `isVpn` past a free key's full answers for the day included, so the middleware warns, once each time the application boots, instead of failing silently. Set `on_missing_field` to `throw` to make it an error.
+A `block_condition` naming a member your plan does not serve can never match, `isBot` and `asn.type` included, so the middleware warns, once each time the application boots, instead of failing silently. Set `on_missing_field` to `throw` to make it an error.
 
 ## Other Libraries
 
