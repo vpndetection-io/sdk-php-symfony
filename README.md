@@ -15,7 +15,7 @@ composer require vpndetection/symfony
 
 Requires PHP 8.2 or newer and Symfony 6.4, 7 or 8.
 
-Lookups need no API key to try: the free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup, among them the hosting, CDN and proxy flags and the provider behind each flag: create a key in the [console](https://app.vpndetection.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and set it as `VPNDETECTION_API_KEY`. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup fails as `quota_exceeded` until the quota resets ([When a lookup fails](#when-a-lookup-fails)). The Data plan answers every field, among them the hosting, CDN and proxy flags and the provider behind each flag ([pricing](https://vpndetection.io/pricing)).
 
 Register the bundle and configure it:
 
@@ -30,7 +30,7 @@ vpndetection:
     api_key: "%env(default::VPNDETECTION_API_KEY)%"
 ```
 
-`default::` reads an unset `VPNDETECTION_API_KEY` as no key, so the bundle runs keyless until you set one; a plain `%env(VPNDETECTION_API_KEY)%` makes every request a 500 while the variable is unset.
+`default::` reads an unset `VPNDETECTION_API_KEY` as no key instead of failing the container; a plain `%env(VPNDETECTION_API_KEY)%` makes every request a 500 while the variable is unset.
 
 ```php
 use VPNDetection\Symfony\VPNDetectionListener;
@@ -104,7 +104,7 @@ If the address resolves to a private one, the middleware says so once each time 
 
 The request is let through, and the reason is on the answer's `error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Set `fail_closed` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A capped lookup is a failed lookup. Once your organization's lookups with every field are used, the SDK raises `quota_exceeded` instead of handing the basics back as if they were the full answer, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the middleware logs at error level, naming `quota_exceeded`, at most once a minute, to the `logger` service where the app has one and to PHP's error log otherwise. The basics are on the answer's `error->result`.
+A spent quota is a failed lookup. The API answers one with a `429`, which the SDK raises as `quota_exceeded`, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the reason is on the answer's `error`. An answer whose `cap_reached` is true (none is today) fails the same way, with the answer on the error's `result`, and the middleware logs at error level, naming `quota_exceeded`, at most once a minute, to the `logger` service where the app has one and to PHP's error log otherwise.
 
 ## Cost and latency
 
@@ -128,7 +128,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan, with a key or without one, leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` and the AS's type where an answer leaves them out, as a capped answer does: that lookup fails as `quota_exceeded` and reaches you as the error's `result`, never as the answer.
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` wherever an answer leaves it out.
 
 ```php
 $lookup->result->isHosting ?? false   // when you only want the flag

@@ -9,8 +9,8 @@ use Psr\Log\LoggerInterface;
 /**
  * @internal
  *
- * Where the middleware's error-level messages go: the app's `logger` service, so a capped
- * lookup's `quota_exceeded` reaches whatever channel the app already watches.
+ * Where the middleware's error-level messages go: the app's `logger` service, so a
+ * `quota_exceeded` carrying an answer reaches whatever channel the app already watches.
  */
 final class Loggers
 {
