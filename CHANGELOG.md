@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.2 - 2026-12-05
+
+### Features
+
+- Require vpndetection 5.2.0: ISP proxy flags, and a spent quota logged once a minute ([`3f72475`](https://github.com/vpndetection-io/sdk-php-symfony/commit/3f724757d0f9f93d322f22bb250cad5a9fa18cf7))
+
+### Fixes
+
+- Read a repeated X-Forwarded-For as one list ([`cb5af35`](https://github.com/vpndetection-io/sdk-php-symfony/commit/cb5af355b5c12907119df072e3567d247fe1ce98))
+
 ## 3.0.1 - 2026-11-29
 
 ### Features
