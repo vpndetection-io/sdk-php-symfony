@@ -104,7 +104,7 @@ If the address resolves to a private one, the middleware says so once each time 
 
 The request is let through, and the reason is on the answer's `error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Set `fail_closed` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-A spent quota is a failed lookup. The API answers one with a `429`, which the SDK raises as `quota_exceeded`, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the reason is on the answer's `error`. An answer whose `cap_reached` is true (none is today) fails the same way, with the answer on the error's `result`, and the middleware logs at error level, naming `quota_exceeded`, at most once a minute, to the `logger` service where the app has one and to PHP's error log otherwise.
+A spent quota is a failed lookup. The API answers one with a `429`, which the SDK raises as `quota_exceeded`, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the reason is on the answer's `error`. The middleware logs it at error level, naming `quota_exceeded`, at most once a minute, to the `logger` service where the app has one and to PHP's error log otherwise. An answer whose `cap_reached` is true (none is today) fails the same way, with the answer on the error's `result`.
 
 ## Cost and latency
 
@@ -128,7 +128,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` wherever an answer leaves it out.
+The free plan leaves out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` and `ispproxy` among them), `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` wherever an answer leaves it out.
 
 ```php
 $lookup->result->isHosting ?? false   // when you only want the flag
