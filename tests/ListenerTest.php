@@ -570,6 +570,102 @@ final class ListenerTest extends TestCase
         (new VPNDetectionBundle())->getContainerExtension()->load([['skip_paths' => ['^/(unclosed']]], $builder);
     }
 
+    /**
+     * A key past its quota is refused with a `429` `quota_exceeded`, no `Retry-After` and no answer to
+     * carry: a failed lookup like a capped one. The request passes with nothing attached and no
+     * condition evaluated, `fail_closed` refuses it, and an error-level message naming quota_exceeded
+     * goes out once however many requests are refused. Any other failure logs nothing.
+     */
+    public function testASpentQuotaIsAFailedLookupLoggedAtErrorLevel(): void
+    {
+        $case = self::corpus()['quotaSpent'];
+        self::assertSame(429, $case['status']);
+        self::assertSame([], $case['headers'], 'a spent quota carries no Retry-After');
+        $ip = '146.70.116.130';
+
+        foreach ([false, true] as $failClosed) {
+            $logged = [];
+            $stub = new Stub(Stub::lookups([$ip => [
+                'status' => $case['status'], 'headers' => $case['headers'], 'body' => $case['body'],
+            ]]));
+            $listener = self::listener(new MwOptions(
+                client: new Client(new Options(cache: false, retries: 3, httpClient: $stub->client)),
+                ipSelector: fn (Request $r): string => $ip,
+                blockCondition: self::toIdiom($case['condition']),
+                failClosed: $failClosed,
+                onMissingField: 'throw',
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+            $why = $failClosed ? 'fail_closed' : 'fail open';
+
+            foreach ([1, 2, 3] as $n) {
+                $request = self::request();
+                $response = self::dispatch($listener, $request);
+                $lookup = VPNDetectionListener::lookup($request);
+
+                self::assertSame($failClosed ? 403 : null, $response?->getStatusCode(), "{$why}: request {$n}");
+                self::assertNull($lookup?->result, "{$why}: nothing is attached");
+                self::assertSame('quota_exceeded', $lookup?->error?->kind->value, $why);
+                self::assertNull($lookup?->error?->result, "{$why}: a spent quota carries no answer");
+            }
+            self::assertCount(3, $stub->calls, "{$why}: a spent quota is never retried");
+            self::assertCount(1, $logged, "{$why}: one message however many requests are refused");
+            self::assertStringContainsString($case['expect']['log']['names'], $logged[0], $why);
+        }
+    }
+
+    public function testAFailureThatIsNotAQuotaLogsNothingAtErrorLevel(): void
+    {
+        foreach ([
+            'an outage' => [500, [], ['error' => 'boom']],
+            'a rejected key' => [401, [], ['error' => 'invalid API key']],
+            'a throttle' => [429, ['Retry-After' => '1'], ['error' => 'slow down']],
+        ] as $why => [$status, $headers, $body]) {
+            $logged = [];
+            $stub = new Stub(Stub::lookups(['146.70.116.130' => ['status' => $status, 'headers' => $headers, 'body' => $body]]));
+            $listener = self::listener(new MwOptions(
+                client: self::client($stub),
+                ipSelector: fn (Request $r): string => '146.70.116.130',
+                blockCondition: ['isVpn' => true],
+                onError: function (string $m) use (&$logged): void {
+                    $logged[] = $m;
+                },
+            ));
+
+            self::assertNull(self::dispatch($listener, self::request()), $why);
+            self::assertSame([], $logged, $why);
+        }
+    }
+
+    /** A condition on the new ISP proxy flag blocks a served ISP proxy through the listener, and passes any other. */
+    public function testAConditionOnIsIspproxyBlocksAServedIspProxy(): void
+    {
+        $proxy = [
+            'ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_ispproxy' => true,
+            'ispproxy' => ['provider' => 'brightdata', 'provider_name' => 'Bright Data',
+                'first_seen' => '2026-12-01', 'last_seen' => '2026-12-03', 'confidence' => 'high'],
+        ];
+        $other = ['ip' => self::PUBLIC_IP, 'is_vpn' => false, 'is_ispproxy' => false, 'ispproxy' => new \stdClass()];
+        foreach ([['isIspproxy' => true], ['ispproxy' => ['confidence' => ['high', 'medium']]]] as $condition) {
+            foreach ([[$proxy, 403], [$other, null]] as [$body, $status]) {
+                $warnings = [];
+                $listener = self::listener(new MwOptions(
+                    client: self::client(self::serving($body)),
+                    ipSelector: fn (Request $r): string => self::PUBLIC_IP,
+                    blockCondition: $condition,
+                    onWarn: function (string $m) use (&$warnings): void {
+                        $warnings[] = $m;
+                    },
+                ));
+                $why = json_encode($condition) . ($status === 403 ? ' on an ISP proxy' : ' on any other');
+                self::assertSame($status, self::dispatch($listener, self::request())?->getStatusCode(), $why);
+                self::assertSame([], $warnings, "{$why}: no plan gap");
+            }
+        }
+    }
+
     public function testCorpusRefusesAConditionThatConstrainsNothing(): void
     {
         foreach (self::corpus()['invalidConditions'] as $case) {
