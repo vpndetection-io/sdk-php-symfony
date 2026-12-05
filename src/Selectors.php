@@ -22,10 +22,21 @@ final class Selectors
     {
         return self::$bound ??= new CoreSelectors(
             static fn (Request $request): RequestView => new RequestView(
-                header: static fn (string $name): ?string => $request->headers->get($name),
+                header: static fn (string $name): ?string => self::lines($request, $name),
                 frameworkIp: static fn (): ?string => $request->getClientIp(),
             )
         );
+    }
+
+    /**
+     * Every line of a header, joined as one list (RFC 9110, section 5.3). A header bag built from a
+     * PSR-7 request keeps a repeated line apart and `get()` returns the first, so a visitor's forged
+     * `X-Forwarded-For` line stood in front of the proxy's.
+     */
+    private static function lines(Request $request, string $name): ?string
+    {
+        $lines = array_filter($request->headers->all($name), 'is_string');
+        return $lines === [] ? null : implode(', ', $lines);
     }
 
     /**
