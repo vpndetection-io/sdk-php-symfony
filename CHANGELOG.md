@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.5 - 2026-12-07
+
+### Fixes
+
+- Require vpndetection/vpndetection 5.2.3: a spent quota is logged once a minute, and warnings once an hour, across requests ([`6228695`](https://github.com/vpndetection-io/sdk-php-symfony/commit/622869566724f1364beb6e6d7d03a5a625734ffb))
+
 ## 3.0.4 - 2026-12-06
 
 ### Fixes
