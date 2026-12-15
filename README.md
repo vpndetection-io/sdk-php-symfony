@@ -15,7 +15,7 @@ composer require vpndetection/symfony
 
 Requires PHP 8.2 or newer and Symfony 6.4, 7 or 8.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and set it as `VPNDETECTION_API_KEY`. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup fails as `quota_exceeded` until the quota resets ([When a lookup fails](#when-a-lookup-fails)). The Data plan answers every field, among them the hosting, CDN and proxy flags and the provider behind each flag ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and set it as `VPNDETECTION_API_KEY`. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup fails as `quota_exceeded` until the quota resets ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)), among them the hosting, CDN and proxy flags and the provider behind each flag.
 
 Register the bundle and configure it:
 
@@ -78,7 +78,7 @@ vpndetection:
     block_condition: { isHosting: true }
 ```
 
-With it on, a condition can also refuse a forged crawler: `{ userAgent: { verdict: spoofed } }`. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour, remembered in the framework's cache pool (`cache_pool`) so the bound holds under PHP-FPM too: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Only an answer with every field carries the verdict, and `bot` is a paid member too, so a keyless app gets no bot pass and nothing is let through by it; the bundle warns, at most once an hour, when an agent was sent and the answer had no verdict. Off by default, since on, answers are cached per address and user agent rather than per address.
+With it on, a condition can also refuse a forged crawler: `{ userAgent: { verdict: spoofed } }`. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour, remembered in the framework's cache pool (`cache_pool`) so the bound holds under PHP-FPM too: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing)), and `bot` is a paid member too, so a keyless app, or a key whose plan answers neither, gets no bot pass and nothing is let through by it; the bundle warns, at most once an hour, when an agent was sent and the answer had no verdict. Off by default, since on, answers are cached per address and user agent rather than per address.
 
 ## Where the client address comes from
 
