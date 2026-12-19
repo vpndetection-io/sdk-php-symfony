@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.6 - 2026-12-19
+
+### Fixes
+
+- Require vpndetection 5.2.4: guzzle 7.19.1 or 8.8.1 ([`ee8b5d3`](https://github.com/vpndetection-io/sdk-php-symfony/commit/ee8b5d316ab6390f711a3796c7a5f73e4a4ff1fe))
+
 ## 3.0.5 - 2026-12-07
 
 ### Fixes
