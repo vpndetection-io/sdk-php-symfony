@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.7 - 2026-12-21
+
+### Fixes
+
+- Require vpndetection 5.2.5: a NaN bound is refused when built ([`68f3ead`](https://github.com/vpndetection-io/sdk-php-symfony/commit/68f3ead39fae50f0bcc3b5c9e94648ffa0a24266))
+
 ## 3.0.6 - 2026-12-19
 
 ### Fixes
