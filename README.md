@@ -3,9 +3,7 @@
 [![Packagist](https://img.shields.io/packagist/v/vpndetection/symfony.svg)](https://packagist.org/packages/vpndetection/symfony)
 [![license](https://img.shields.io/packagist/l/vpndetection/symfony.svg)](LICENSE)
 
-The official Symfony bundle for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony) API: it checks each visitor's IP for VPN, Tor and proxy use, and can block them with a 403.
-
-It classifies the visitor behind each request as VPN, residential proxy, Tor, hosting, CDN or relay, and hands the answer to your code. Blocking is opt-in.
+A Symfony bundle that looks each visitor up before your controller runs, set up in YAML: a VPN, Tor, a proxy or a relay. It is the official one for [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony), and it refuses nobody unless you write a condition.
 
 ## Getting Started
 
@@ -13,15 +11,11 @@ It classifies the visitor behind each request as VPN, residential proxy, Tor, ho
 composer require vpndetection/symfony
 ```
 
-Requires PHP 8.2 or newer and Symfony 6.4, 7 or 8.
-
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony) and set it as `VPNDETECTION_API_KEY`. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup fails as `quota_exceeded` until the quota resets ([When a lookup fails](#when-a-lookup-fails)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony)), among them the hosting, CDN and proxy flags and the provider behind each flag.
-
-Register the bundle and configure it:
+It works with Symfony 6.4, 7 and 8 on PHP 8.2 or newer. Flex leaves this bundle to you, so register it by hand:
 
 ```php
 // config/bundles.php
-VPNDetection\Symfony\VPNDetectionBundle::class => ["all" => true],
+VPNDetection\Symfony\VPNDetectionBundle::class => ['all' => true],
 ```
 
 ```yaml
@@ -30,113 +24,185 @@ vpndetection:
     api_key: "%env(default::VPNDETECTION_API_KEY)%"
 ```
 
-`default::` reads an unset `VPNDETECTION_API_KEY` as no key instead of failing the container; a plain `%env(VPNDETECTION_API_KEY)%` makes every request a 500 while the variable is unset.
+The [console](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony) gives you a key for free, no card asked. Put it in `.env.local` on your machine, and in production in the environment or in Symfony's own vault, with `php bin/console secrets:set VPNDETECTION_API_KEY` before you build the cache.
+
+An insurer's website shows a price for any car you describe to it. That is how customers like it, and it is also how a competitor copies the whole price list overnight, over a VPN and one invented car at a time. So a hidden visitor gets a range:
 
 ```php
-use VPNDetection\Symfony\VPNDetectionListener;
+// src/Controller/QuoteController.php
+namespace App\Controller;
 
-#[Route("/")]
-public function index(Request $request): Response
+use Psr\Log\LoggerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use VPNDetection\Middleware\Lookup;
+
+final class QuoteController extends AbstractController
 {
-    $lookup = VPNDetectionListener::lookup($request);
-    return new Response($lookup?->result?->isVpn ? "Hello, VPN user" : "Hello");
+    public function __construct(private readonly LoggerInterface $logger)
+    {
+    }
+
+    #[Route('/quote', name: 'quote', methods: ['POST'])]
+    public function quote(?Lookup $vpndetection = null): Response
+    {
+        $price = 412.60; // your own calculation
+
+        return $this->json(match ($this->decide($vpndetection)) {
+            'limit' => ['from' => 400, 'to' => 500],
+            default => ['price' => $price],
+        });
+    }
+
+    private function decide(?Lookup $found): string
+    {
+        $visitor = $found?->result;
+        if ($visitor === null) {
+            $this->logger->error('quote given unchecked', ['why' => $found?->error?->kind->value]);
+
+            return 'record';
+        }
+
+        return match (true) {
+            $visitor->isRelay => 'allow',
+            $visitor->isTor, $visitor->isVpn => 'limit',
+            default => 'allow',
+        };
+    }
 }
 ```
 
-The listener runs just before Symfony's router, so a blocked request costs no route match, and sub-requests are not classified again: every `forward()` and ESI fragment is the same visitor.
+**The name of that argument matters.** The bundle leaves what it found in the request attribute `vpndetection`, and Symfony hands it to any controller argument called `$vpndetection`. In a service or a listener, `VPNDetectionListener::lookup($request)` returns the same thing.
 
-By default nothing is blocked. Every request gets an answer and your own code decides what to do with it, since whether a VPN visitor is a problem depends on what they're doing.
+`record` gives the full price, since somebody who came for a quote shouldn't pay for our bad day. The line in the log lets you count how often that was. A customer whose iPhone uses iCloud Private Relay sees the full price as well.
 
-## Blocking
-
-Set a `block_condition` and a matching request is answered with `403` and never reaches your code.
+Try it without a VPN of your own, in a `WebTestCase`. The address is a server of IVPN's in Singapore, and the lookup is real:
 
 ```php
-'block_condition' => ['isVpn' => true],
+$client = static::createClient();
+$client->request('POST', '/quote', server: ['REMOTE_ADDR' => '146.70.236.144']);
+
+self::assertJsonStringEqualsJsonString('{"from": 400, "to": 500}', $client->getResponse()->getContent());
 ```
 
-A condition is written in the shape of a `Result`, and only the members you name are considered. That lets it reach the evidence, not just the flags:
+## Look nobody up on the other pages
 
-```php
-['isVpn' => true, 'vpn' => ['provider' => 'nordvpn']]        // one provider
-['isResproxy' => true, 'resproxy' => ['hits' => ['gte' => 5]]]  // a numeric threshold
-['vpn' => ['confidence' => ['high', 'medium']]]              // any of these
-[['isTor' => true], ['isResproxy' => true]]                  // a list is OR
-```
-
-Values are matched by equality, strings without regard to case. A LIST means any-of. A map of `gte`/`gt`/`lte`/`lt` compares numbers, and every bound you give must hold, so two of them are a range. Members set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the middleware is built rather than silently blocking all your traffic.
-
-## Let a verified crawler through
-
-Set `allow_bots` and the bundle sends each request's own `User-Agent` with its lookup when it names a crawler, so the answer says whose bot it names and whether this address bears that out. A request whose verdict is `verified`, a crawler its operator vouches for here, is never refused, whatever `block_condition` matches; its answer is still attached:
+The bundle does its work ahead of the router. That makes a refusal cheap, but it also means a lookup for everybody who opens the home page, or tries a URL that doesn't exist. `skip_paths` takes patterns like those of `access_control`, and with a negative one you name the pages to keep:
 
 ```yaml
 # config/packages/vpndetection.yaml
 vpndetection:
     api_key: "%env(default::VPNDETECTION_API_KEY)%"
-    allow_bots: true
-    block_condition: { isHosting: true }
+    skip_paths: ["^/(?!quote)"]
 ```
 
-With it on, a condition can also refuse a forged crawler: `{ userAgent: { verdict: spoofed } }`. Any other agent, or none, is not sent, since its verdict could only be `not_bot`. One address is looked up with at most four crawler agents an hour, remembered in the framework's cache pool (`cache_pool`) so the bound holds under PHP-FPM too: past those its lookup sends none, and a request passes as a crawler only where the answer's `bot.verified` is true. Not every plan answers the verdict ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony)), and `bot` is a paid member too, so a keyless app, or a key whose plan answers neither, gets no bot pass and nothing is let through by it; the bundle warns, at most once an hour, when an agent was sent and the answer had no verdict. Off by default, since on, answers are cached per address and user agent rather than per address.
+On a skipped page `$vpndetection` is `null`. What a page includes through `forward()` or ESI is the same visitor, and isn't looked up again.
 
-## Where the client address comes from
+## Name your proxies
 
-Get this setting right, or none of the above works.
+The address it asks about is `$request->getClientIp()`. Behind nginx with PHP-FPM that is right from the start. Behind a load balancer, or with an app server such as FrankenPHP behind nginx, it is your own proxy's address until you say so:
 
-By default the listener uses `$request->getClientIp()`, which honours Symfony's trusted-proxy configuration. That is the right fix behind a load balancer: set `framework.trusted_proxies` to the proxies actually in front of you and Symfony walks the chain for you. Without it, and behind one, every visitor looks like the load balancer, and that is the address that gets checked: VPN visitors pass unnoticed, and if it is a hosting address, a hosting rule blocks everyone. A load balancer in your own network usually has a private address, which the listener answers locally without a lookup, flagging nobody and logging a warning.
+```yaml
+# config/packages/framework.yaml
+framework:
+    trusted_proxies: '127.0.0.1,10.0.0.0/8'
+```
 
-For an edge that writes the address into its own header, name the header:
+From Symfony 7.1 the value can be `private_ranges`, and from 7.2 the variable `SYMFONY_TRUSTED_PROXIES` does the same with no YAML. Stay away from `REMOTE_ADDR` as the value unless nobody can get past the proxy. It trusts whoever connects, so a visitor who sends `X-Forwarded-For: 1.1.1.1` is looked up as `1.1.1.1`.
+
+You can tell that a proxy is missing when nobody is ever on a VPN and PHP's error log says, once an hour, that the address "is not a public address". With a CDN in front there is no such line, because the CDN's address is public. For Cloudflare alone, add `client_ip_header: CF-Connecting-IP`, and let no one but Cloudflare reach the server, since the header is believed from anyone. [The visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony) has the other CDNs.
+
+YAML can't hold a function. If yours needs one, such as `Selectors::xff(2)` to count two proxies from the right, write a factory that returns a `VPNDetectionListener` of your own making, and register it as the service `vpndetection.listener`. It replaces the bundle's.
+
+## Refuse in YAML, make exceptions in PHP
 
 ```yaml
 # config/packages/vpndetection.yaml
 vpndetection:
-    client_ip_header: CF-Connecting-IP
+    api_key: "%env(default::VPNDETECTION_API_KEY)%"
+    block_condition: { isTor: true }
 ```
 
-That header is read from every connection, whatever your proxy settings, so name it only when your edge is the one way in: let only its published address ranges reach the app, or have your own proxy drop the header from every other connection. Otherwise a visitor who reaches the app directly picks the address that gets looked up.
+Tor now gets a JSON `403` on every page that isn't skipped. Inside one condition all terms must hold, as in `{ isVpn: true, location: { country: [SG, HK] } }`. A list, such as `[{ isTor: true }, { isPubproxy: true }]`, refuses whoever matches one of its entries. A `false` is ignored, so [no condition can make an exception](https://docs.vpndetection.io/get-started/web-apps?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony).
 
-A callable cannot live in YAML, so a header NAME is the config key. Anything more exotic, a chain depth or your own logic, means replacing the `vpndetection.listener` service, which is Symfony's own answer rather than a config key we would have to keep inventing.
-
-`\VPNDetection\Symfony\Selectors::xff()` reads `X-Forwarded-For` directly, and `Selectors::xff(1)` counts one trusted hop from the right. The left-most entry is whatever the caller sent, since proxies append to that header, so trust it only when an edge you control overwrites it. Both are for a replaced listener service; prefer `framework.trusted_proxies`.
-
-If the address resolves to a private one, the middleware says so once each time the application boots, which under PHP-FPM is every request. That is expected locally and is the signal to fix your configuration anywhere else.
-
-## When a lookup fails
-
-The request is let through, and the reason is on the answer's `error`. Our outage should not become yours, so a network failure, an exhausted quota or a rejected key all fail open. Set `fail_closed` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
-
-A spent quota is a failed lookup. The API answers one with a `429`, which the SDK raises as `quota_exceeded`, so the request is let through with no answer attached and no `block_condition` evaluated (`fail_closed` refuses it), and the reason is on the answer's `error`. The middleware logs it at error level, naming `quota_exceeded`, at most once a minute across requests, to the `logger` service where the app has one and to PHP's error log otherwise. The minute is held in the cache pool (`cache_pool`: `cache.app` unless you name another), since PHP-FPM builds the container for every request; with `cache_pool` set to `false` it is per request. An answer whose `cap_reached` is true (none is today) fails the same way, with the answer on the error's `result`.
-
-## Cost and latency
-
-Answers are cached for an hour in your app's `cache.app` pool, keyed by a hash of your API key and the visitor's address, so a returning visitor costs nothing even under PHP-FPM, where the application is built afresh for every request. Private addresses never leave the process. A lookup is one request to our API, bounded at 2.5 seconds by default and not retried: on a request path, failing open fast beats holding a visitor while we retry.
-
-Name another pool with `cache_pool`, or set it to `false` to keep answers in the client alone, which under PHP-FPM lasts one request:
-
-```yaml
-vpndetection:
-    cache_pool: cache.vpndetection
-```
-
-Skip the paths that never need an answer, such as a health check or static assets. Each is a regular expression matched against the path, the way `access_control`'s `path` is, and a skipped request carries no lookup:
-
-```yaml
-vpndetection:
-    skip_paths: ["^/healthz", "^/assets/"]
-```
-
-Beyond a few million distinct visitors a day, stop calling the API per request: [download the dataset](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony#databases) and look addresses up locally instead.
-
-## Absent is not false
-
-The free plan leaves out `isHosting`, `isCdn`, the five proxy flags (`isIspproxy` and `ispproxy` among them), `isBot` and the AS's type, and of the detail behind each flag it answers only Tor's and relay's. A property your plan does not include is `null`, which means "not in your plan" rather than "checked, and no", and so is `isVpn` wherever an answer leaves it out.
+A listener can. This one runs after the router, so it knows the route, and it answers in your words. Take `block_condition` out when you add it, or the bundle answers first:
 
 ```php
-$lookup->result->isHosting ?? false   // when you only want the flag
+// src/EventListener/NoTor.php
+namespace App\EventListener;
+
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use VPNDetection\Symfony\VPNDetectionListener;
+
+#[AsEventListener(priority: 31)]
+final class NoTor
+{
+    public function __invoke(RequestEvent $event): void
+    {
+        $request = $event->getRequest();
+        $visitor = VPNDetectionListener::lookup($request)?->result;
+        if ($visitor?->isTor && !$visitor->isRelay && $request->attributes->get('_route') === 'quote') {
+            $event->setResponse(new Response('We give no quotes over Tor.', 403));
+        }
+    }
+}
 ```
 
-A `block_condition` naming a member your plan does not serve can never match, `isBot` and `asn.type` included, so the middleware warns, at most once an hour across requests through the cache pool (`cache_pool`; once per request with it set to `false`), instead of failing silently. Set `on_missing_field` to `throw` to make it an error.
+The bundle runs at priority 33 and the router at 32. If you need to know who is logged in, go below the firewall's 8.
+
+## Let Google see your prices
+
+`allow_bots: true` sends the `User-Agent` along when it names a crawler (four different ones an hour for an address, at most). A crawler whose owner vouches for the address is then never refused, and `block_condition: { userAgent: { verdict: spoofed } }` refuses those that borrowed the name. Your plan has to [answer the verdict](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony). If it doesn't, nobody is let through by it, and PHP's error log tells you.
+
+## A quote with no answer
+
+The visitor gets in after 2.5 seconds at most, no condition is tried, and `$vpndetection->error` has the reason. `fail_closed: true` turns everybody away instead, which suits [very few pages](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony). Your own machine still gets in, since a private address is answered without asking us.
+
+Of all the reasons, the bundle logs one: `quota_exceeded`, as an error to your `logger`, no more than once a minute. A revoked key gets no line, which is why the controller writes its own. **Nor does a key that never arrived.** `default::` keeps the site up while the variable is missing, where a plain `%env(VPNDETECTION_API_KEY)%` answers each page with a 500. So look at **API** > **Keys** in the console once your visitors are back after a deploy. If the key's **Last used** is older than the deploy, PHP didn't see the key, and PHP-FPM is often why, as it hides the server's environment unless its pool says otherwise.
+
+Open one page as well. A misspelled option already stops `cache:clear`, but `{ isVpn: false }`, a condition that would refuse the whole world, gets past it and then turns every page into a 500.
+
+## Share the answers between servers
+
+An answer is good for an hour, and waits in `cache.app` for the visitor's next click. Unless you changed it, that is a folder on the server that asked. With several servers, give them a pool in Redis:
+
+```yaml
+# config/packages/cache.yaml
+framework:
+    cache:
+        pools:
+            visitors.cache:
+                adapter: cache.adapter.redis
+```
+
+Then set `cache_pool: visitors.cache` for the bundle. (Symfony looks for Redis on `localhost`, unless `default_redis_provider` in the same file says where it is.) Once you count your visitors in millions a day, [look them up in a file](https://docs.vpndetection.io/get-started/api-or-database?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony) instead.
+
+## Every option
+
+| `vpndetection:` | Default | What it changes |
+| --- | --- | --- |
+| `api_key` | | your key |
+| `skip_paths` | none | paths where nobody is looked up |
+| `client_ip_header` | `getClientIp()` | the header with the visitor's address |
+| `block_condition` | nobody | whom to refuse |
+| `allow_bots` | `false` | let proven crawlers past the condition |
+| `fail_closed` | `false` | refuse when no answer comes |
+| `timeout`, `retries` | `2.5`, `0` | seconds a visitor may wait, and further attempts |
+| `cache_pool` | `cache.app` | where answers stay; `false` forgets them after the request |
+| `on_missing_field` | `warn` | what a condition on a field outside your plan does: `warn` in PHP's error log, `ignore`, or `throw` on each request |
+| `base_url` | our API | a stand-in, to rehearse a bad day |
+
+## Three values, not two
+
+`$visitor->isHosting` can be `true`, `false` or `null`. The last one means [your plan doesn't answer it](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-php-symfony#a-missing-field-is-not-false), and `if` treats it as a no:
+
+```php
+if ($visitor->isHosting) { /* never, with a free key */ }
+if ($visitor->isHosting === null) { /* always, with a free key */ }
+```
 
 ## Other Libraries
 
