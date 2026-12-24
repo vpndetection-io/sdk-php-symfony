@@ -218,6 +218,90 @@ final class ListenerTest extends TestCase
         self::assertSame(self::PUBLIC_IP, VPNDetectionListener::lookup($forged)?->ip);
     }
 
+    // The corpus's `failedLookups`, through the listener: the request goes on with nothing attached
+    // (or is refused under failClosed), and the failure is said once a minute at its own level.
+    public function testAFailedLookupIsSaidAtItsLevelOnceAMinute(): void
+    {
+        $failed = self::corpus()['failedLookups'];
+        self::assertNotEmpty($failed['cases']);
+        foreach ($failed['cases'] as $case) {
+            foreach ([false, true] as $closed) {
+                $why = "{$case['name']}, " . ($closed ? 'failClosed' : 'fail open');
+                $errors = $warnings = [];
+                $stub = new Stub(Stub::lookups([self::PUBLIC_IP => [
+                    'status' => $case['status'], 'headers' => $case['headers'], 'body' => $case['body'],
+                ]]));
+                $listener = self::listener(new MwOptions(
+                    client: self::client($stub),
+                    blockCondition: self::toIdiom($failed['condition']),
+                    failClosed: $closed,
+                    onWarn: function (string $m) use (&$warnings): void {
+                        $warnings[] = $m;
+                    },
+                    onError: function (string $m) use (&$errors): void {
+                        $errors[] = $m;
+                    },
+                ));
+                for ($i = 0; $i < 4; $i++) {
+                    $request = self::request([], self::PUBLIC_IP);
+                    self::assertSame($closed ? 403 : null, self::dispatch($listener, $request)?->getStatusCode(), $why);
+                    $found = VPNDetectionListener::lookup($request);
+                    self::assertNotNull($found?->error, $why);
+                    self::assertNull($found->result, $why);
+                }
+                foreach (['error' => $errors, 'warn' => $warnings] as $level => $lines) {
+                    $want = ($case['log']['level'] ?? null) === $level ? 1 : 0;
+                    self::assertCount($want, $lines, "{$why}: {$level}");
+                    foreach ($lines as $line) {
+                        self::assertStringContainsString("a lookup raised {$case['log']['names']}", $line, $why);
+                    }
+                }
+            }
+        }
+    }
+
+    public function testALongAgentIsCutSoARefusedVisitorStaysRefused(): void
+    {
+        $long = self::corpus()['longAgent'];
+        foreach ($long['agents'] as $agent) {
+            $header = $agent['prefix'] . str_repeat($agent['repeat'], $agent['times']);
+            $stub = self::serving(['ip' => $long['ip'], 'is_vpn' => true]);
+            $listener = self::listener(new MwOptions(
+                client: self::client($stub),
+                blockCondition: self::toIdiom($long['condition']),
+                allowBots: true,
+                onMissingField: 'ignore',
+            ));
+
+            $response = self::dispatch($listener, self::request(['User-Agent' => $header], $long['ip']));
+
+            self::assertSame(403, $response?->getStatusCode());
+            self::assertCount($long['expect']['requests'], $stub->requests);
+            parse_str($stub->requests[0]->getUri()->getQuery(), $query);
+            self::assertSame(substr($header, 0, $agent['sentBytes']), $query['user_agent'] ?? null);
+        }
+    }
+
+    public function testTheWarningNamesAZonedAddressWithoutItsZone(): void
+    {
+        $zoned = self::corpus()['bogonWarning']['zoned'];
+        $warnings = [];
+        $stub = new Stub();
+        $listener = self::listener(new MwOptions(
+            client: self::client($stub),
+            ipSelector: Selectors::header('X-Client-IP'),
+            onWarn: function (string $m) use (&$warnings): void {
+                $warnings[] = $m;
+            },
+        ));
+
+        self::dispatch($listener, self::request(['X-Client-IP' => $zoned['ip']], self::PUBLIC_IP));
+
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString("as {$zoned['names']}, which", $warnings[0]);
+        self::assertStringNotContainsString('forged', $warnings[0]);
+    }
+
     public function testCorpusConditions(): void
     {
         // Decoded with objects too, so a detail served as `{}` is not sent as `[]`.
@@ -616,11 +700,11 @@ final class ListenerTest extends TestCase
         }
     }
 
+    // Nor a refused key, which is an error of its own.
     public function testAFailureThatIsNotAQuotaLogsNothingAtErrorLevel(): void
     {
         foreach ([
             'an outage' => [500, [], ['error' => 'boom']],
-            'a rejected key' => [401, [], ['error' => 'invalid API key']],
             'a throttle' => [429, ['Retry-After' => '1'], ['error' => 'slow down']],
         ] as $why => [$status, $headers, $body]) {
             $logged = [];
