@@ -6,11 +6,13 @@ namespace VPNDetection\Symfony;
 
 use Psr\SimpleCache\CacheInterface;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use VPNDetection\Middleware\Condition;
 use VPNDetection\Middleware\Core;
 use VPNDetection\Middleware\Options;
 
@@ -70,6 +72,8 @@ final class VPNDetectionBundle extends AbstractBundle
     /** @param array<string, mixed> $config */
     public function loadExtension(array $config, $container, ContainerBuilder $builder): void
     {
+        self::assertCondition($config['block_condition'] ?? null);
+
         $options = new Definition(Options::class);
         $options->setArguments([
             null,
@@ -107,6 +111,41 @@ final class VPNDetectionBundle extends AbstractBundle
         $listener->setPublic(true);
 
         $builder->setDefinition('vpndetection.listener', $listener);
+    }
+
+    /**
+     * Refuses when the container is compiled, `cache:clear` included, a `block_condition` the middleware
+     * would refuse on every request. A value read from an environment variable is not known until a
+     * request, so it stands here as a number, which every term and limit takes.
+     */
+    private static function assertCondition(mixed $condition): void
+    {
+        if ($condition === null || self::isEnv($condition)) {
+            return;
+        }
+        try {
+            if (!is_array($condition)) {
+                throw new \InvalidArgumentException('vpndetection: block condition must be a mapping or a list');
+            }
+            array_walk_recursive($condition, static function (mixed &$value): void {
+                if (self::isEnv($value)) {
+                    $value = 1;
+                }
+            });
+            Condition::validate($condition);
+        } catch (\InvalidArgumentException $e) {
+            throw new InvalidConfigurationException(
+                'Invalid configuration for path "vpndetection.block_condition": ' . $e->getMessage(),
+                0,
+                $e,
+            );
+        }
+    }
+
+    /** Whether a value is the placeholder Symfony holds for `%env(...)%` while it compiles. */
+    private static function isEnv(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^env_[0-9a-f]{16}_\w+_[0-9a-f]{32}$/i', $value) === 1;
     }
 
     /** The app's `logger` service, where it has one, takes the error-level messages. */

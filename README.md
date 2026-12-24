@@ -163,7 +163,7 @@ The visitor gets in after 2.5 seconds at most, no condition is tried, and `$vpnd
 
 The bundle logs `quota_exceeded`, `unauthorized` and `forbidden` as errors to your `logger`, each no more than once a minute, and a passing failure (`network`, `server_error`, `rate_limited`) to PHP's error log. **A key that never arrived** gets one warning there an hour. `default::` keeps the site up while the variable is missing, where a plain `%env(VPNDETECTION_API_KEY)%` answers each page with a 500. So look at **API** > **Keys** in the console once your visitors are back after a deploy. If the key's **Last used** is older than the deploy, PHP didn't see the key, and PHP-FPM is often why, as it hides the server's environment unless its pool says otherwise.
 
-Open one page as well. A misspelled option already stops `cache:clear`, but `{ isVpn: false }`, a condition that would refuse the whole world, gets past it and then turns every page into a 500.
+A misspelled option stops `cache:clear`, and so does a condition that would refuse the whole world, such as `{ isVpn: false }`. A value read from `%env()%` is only seen with a request, so open one page as well.
 
 ## Share the answers between servers
 
