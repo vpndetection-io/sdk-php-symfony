@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.10 - 2026-12-24
+
+### Features
+
+- Require vpndetection 5.3.0: a refused key and a failed lookup are logged, and a long User-Agent no longer gets past a block ([`2f05dc8`](https://github.com/vpndetection-io/sdk-php-symfony/commit/2f05dc8c21d54baa70326e9675bd31904d1952de))
+
+### Fixes
+
+- Refuse at cache:clear a block_condition that constrains nothing ([`5901228`](https://github.com/vpndetection-io/sdk-php-symfony/commit/5901228c6ab8717c75ce85b78fff2af379c169ce))
+
 ## 3.0.9 - 2026-12-23
 
 ### Fixes
