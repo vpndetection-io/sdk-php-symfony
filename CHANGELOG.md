@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.11 - 2026-12-25
+
+### Features
+
+- Require vpndetection 5.4.0: text that is no IP address is refused, and Lookup says when an agent was withheld ([`f05ef81`](https://github.com/vpndetection-io/sdk-php-symfony/commit/f05ef81f1ed7ecdf8bfc3cf1a47e119b8c7ba4d6))
+
 ## 3.0.10 - 2026-12-24
 
 ### Features
