@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.13 - 2026-12-26
+
+### Fixes
+
+- Keep a setting read from the environment: timeout, retries, fail_closed and allow_bots ([`5507cfb`](https://github.com/vpndetection-io/sdk-php-symfony/commit/5507cfba1cdfec4c7e8f2cdf6b08e9796147499a))
+- Refuse a negative timeout or retries when the container is built ([`4d3782e`](https://github.com/vpndetection-io/sdk-php-symfony/commit/4d3782eab2e213045a6ccd5489b13d72570b2904))
+
 ## 3.0.12 - 2026-12-26
 
 ### Fixes
