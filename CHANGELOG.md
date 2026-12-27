@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.15 - 2026-12-27
+
+### Fixes
+
+- Require vpndetection 5.4.3: a base URL no request can be sent to stops the app, not the check ([`000700a`](https://github.com/vpndetection-io/sdk-php-symfony/commit/000700ad556a55b3a90e4caf397dc7903c943b86))
+
 ## 3.0.14 - 2026-12-27
 
 ### Fixes
