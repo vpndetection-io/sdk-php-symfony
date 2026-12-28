@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.16 - 2026-12-28
+
+### Features
+
+- Require vpndetection 5.5.0: match on proxies, five more crawlers, long batch lines ([`5048486`](https://github.com/vpndetection-io/sdk-php-symfony/commit/50484860c07d310afd4c49cac69e266cf2d223a3))
+
 ## 3.0.15 - 2026-12-27
 
 ### Fixes
