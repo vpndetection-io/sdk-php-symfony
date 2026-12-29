@@ -558,6 +558,31 @@ final class ListenerTest extends TestCase
         self::assertCount(1, $stub->calls);
     }
 
+    /** Some proxies write a visitor's address with its port. Through the bundle's own config and container. */
+    public function testAVisitorsAddressWrittenWithItsPortIsStillRefused(): void
+    {
+        $builder = new ContainerBuilder();
+        $builder->setParameter('kernel.environment', 'test');
+        $builder->setParameter('kernel.build_dir', sys_get_temp_dir());
+        (new VPNDetectionBundle())->getContainerExtension()->load([[
+            'block_condition' => ['isVpn' => true],
+            'client_ip_header' => 'CF-Connecting-IP',
+        ]], $builder);
+        $builder->register('test.client', Client::class)->setSynthetic(true)->setPublic(true);
+        $builder->getDefinition('vpndetection.listener')->getArgument(0)->getArgument(0)
+            ->replaceArgument(0, new Reference('test.client'));
+        $builder->compile();
+        $stub = self::serving(['ip' => self::PUBLIC_IP, 'is_vpn' => true]);
+        $builder->set('test.client', self::client($stub));
+        $listener = $builder->get('vpndetection.listener');
+        self::assertInstanceOf(VPNDetectionListener::class, $listener);
+
+        $response = self::dispatch($listener, self::request(['CF-Connecting-IP' => self::PUBLIC_IP . ':51234']));
+
+        self::assertSame(403, $response?->getStatusCode());
+        self::assertSame(['/' . self::PUBLIC_IP], $stub->calls);
+    }
+
     /**
      * `skip_paths` as `config/packages/vpndetection.yaml` gives it: a matching path is
      * never looked up and carries no answer, and any other path still is.
