@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.17 - 2026-12-29
+
+### Fixes
+
+- Require vpndetection 5.5.1: a visitor's address written with its port is read ([`97eb0ee`](https://github.com/vpndetection-io/sdk-php-symfony/commit/97eb0eecc2cb5b3183e79aefe148a7fa9d8a3b8c))
+
 ## 3.0.16 - 2026-12-28
 
 ### Features
