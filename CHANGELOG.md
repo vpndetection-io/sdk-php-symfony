@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.0.18 - 2026-12-31
+
+### Fixes
+
+- Require vpndetection 5.5.2: an any-of entry that names nothing no longer blocks ([`f1f45fc`](https://github.com/vpndetection-io/sdk-php-symfony/commit/f1f45fcadb3f8c18bbc29f8bef1090f968b213ba))
+- Take an empty timeout or retries setting as the default ([`c05638c`](https://github.com/vpndetection-io/sdk-php-symfony/commit/c05638cfe66bcb53712a8a826cfc74afa0e3c9ff))
+
 ## 3.0.17 - 2026-12-29
 
 ### Fixes
