@@ -119,7 +119,8 @@ final class VPNDetectionBundle extends AbstractBundle
     /**
      * Refuses when the container is compiled, `cache:clear` included, a `block_condition` the middleware
      * would refuse on every request. A value read from an environment variable is not known until a
-     * request, so it stands here as a number, which every term and limit takes.
+     * request. Validate the surrounding structure with a mapping for a whole rule or a number
+     * for a term or limit. The core validates the resolved value when the listener is built.
      */
     private static function assertCondition(mixed $condition): void
     {
@@ -129,6 +130,11 @@ final class VPNDetectionBundle extends AbstractBundle
         try {
             if (!is_array($condition)) {
                 throw new \InvalidArgumentException('vpndetection: block condition must be a mapping or a list');
+            }
+            foreach ($condition as $index => $rule) {
+                if (is_int($index) && self::isEnv($rule)) {
+                    $condition[$index] = ['isVpn' => true];
+                }
             }
             array_walk_recursive($condition, static function (mixed &$value): void {
                 if (self::isEnv($value)) {

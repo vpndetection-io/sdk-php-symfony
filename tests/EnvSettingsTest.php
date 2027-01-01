@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace VPNDetection\Symfony\Tests;
 
+use VPNDetection\Client;
+use VPNDetection\Middleware\Condition;
 use VPNDetection\Middleware\Options;
 use VPNDetection\Symfony\VPNDetectionBundle;
 use PHPUnit\Framework\TestCase;
@@ -19,7 +21,7 @@ final class EnvSettingsTest extends TestCase
 {
     protected function tearDown(): void
     {
-        foreach (['T', 'R', 'F', 'A'] as $name) {
+        foreach (['T', 'R', 'F', 'A', 'RULE'] as $name) {
             unset($_ENV["VPNDETECTION_TEST_{$name}"]);
             putenv("VPNDETECTION_TEST_{$name}");
         }
@@ -43,6 +45,26 @@ final class EnvSettingsTest extends TestCase
         self::assertSame(1, $options->retries);
         self::assertFalse($options->failClosed);
         self::assertFalse($options->allowBots);
+    }
+
+    public function testOneOfSeveralBlockConditionsCanComeFromTheEnvironment(): void
+    {
+        $_ENV['VPNDETECTION_TEST_RULE'] = '{"isVpn":true}';
+        $options = self::options([
+            'block_condition' => ['%env(json:VPNDETECTION_TEST_RULE)%', ['isTor' => true]],
+        ]);
+        self::assertSame([['isVpn' => true], ['isTor' => true]], $options->blockCondition);
+    }
+
+    public function testAnEnvironmentRuleCanFollowAGapInTheList(): void
+    {
+        $_ENV['VPNDETECTION_TEST_RULE'] = '{"isVpn":true}';
+        $options = self::options(['block_condition' => [3 => '%env(json:VPNDETECTION_TEST_RULE)%']]);
+        $ip = '45.83.91.1';
+        $stub = new Stub(Stub::lookups([$ip => Stub::ok(['ip' => $ip, 'is_vpn' => true])]));
+        $client = new Client(new \VPNDetection\Options(httpClient: $stub->client));
+        self::assertTrue(Condition::matches($options->blockCondition, $client->lookup($ip)));
+        self::assertSame(['/' . $ip], $stub->calls);
     }
 
     public function testTheSameSettingsWrittenInTheConfigReachIt(): void
