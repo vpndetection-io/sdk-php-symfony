@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 2.0.4 are described by their release commits.
 
+## 3.1.0 - 2027-01-01
+
+### Features
+
+- Require PHP 8.3 and vpndetection 5.6.0 so filtered lists of rules still block ([`f511662`](https://github.com/vpndetection-io/sdk-php-symfony/commit/f5116621d8e4c17d4deed708a50b4e44f3d237de))
+
+### Fixes
+
+- Allow a JSON environment variable to supply one rule in a list ([`639be74`](https://github.com/vpndetection-io/sdk-php-symfony/commit/639be74405f5cc555241b15b5b7cd63174b29f89))
+
 ## 3.0.18 - 2026-12-31
 
 ### Fixes
