@@ -11,7 +11,7 @@ A Symfony bundle that looks each visitor up before your controller runs, set up 
 composer require vpndetection/symfony
 ```
 
-It works with Symfony 6.4, 7 and 8 on PHP 8.2 or newer. Flex leaves this bundle to you, so register it by hand:
+It works with Symfony 6.4, 7 and 8 on PHP 8.3 or newer. Flex leaves this bundle to you, so register it by hand:
 
 ```php
 // config/bundles.php

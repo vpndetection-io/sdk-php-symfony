@@ -5,8 +5,8 @@
     "homepage": "https://vpndetection.io",
     "license": "MIT",
     "require": {
-        "php": "^8.2",
-        "vpndetection/vpndetection": "^5.5.2",
+        "php": "^8.3",
+        "vpndetection/vpndetection": "^5.6.0",
         "symfony/cache": "^6.4 || ^7.0 || ^8.0",
         "symfony/http-kernel": "^6.4 || ^7.0 || ^8.0",
         "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0",
